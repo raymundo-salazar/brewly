@@ -167,6 +167,24 @@ The supported options are `--env-file`, `--idle-check-interval-ms`, `--idle-thre
 
 After changing a global configuration, pass the desired options again to `brewly agent restart`. Starting, stopping, pausing, or resuming the existing agent does not change its persisted configuration.
 
+### Update an installed agent
+
+To change an agent that is already installed, run `agent restart` with the complete configuration you want to use. The command regenerates `agent-config.json`, refreshes the LaunchAgent, and starts it with the new effective values:
+
+```bash
+brewly agent restart \
+  --idle-days working_days \
+  --idle-start-time 07:00 \
+  --idle-end-time 17:00 \
+  --idle-timezone America/Monterrey
+```
+
+The restart command treats the supplied options as the new configuration. Options omitted from the command use Brewly's documented defaults; they do not preserve the previous value. Confirm the effective result with:
+
+```bash
+brewly agent status
+```
+
 At startup, the effective configuration is compared with the previous one and changes are recorded in the application log. This includes the polling interval, idle threshold, days, start/end times, timezone, action, and log path.
 
 ### Default behavior

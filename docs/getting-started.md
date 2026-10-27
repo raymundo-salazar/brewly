@@ -99,6 +99,20 @@ Configuration changes require a process restart. The effective change is recorde
 
 Global installations do not read a local `.env` file implicitly. After changing a source-checkout `.env`, use the local install or restart script to regenerate the snapshot. For a global installation, pass the desired options again to `brewly agent restart`.
 
+### Update an existing agent
+
+An installed agent is updated with `brewly agent restart`; `start`, `stop`, `pause`, and `resume` only change the current service state and do not change its configuration. Pass the complete desired configuration to `restart`:
+
+```bash
+brewly agent restart \
+  --idle-days working_days \
+  --idle-start-time 07:00 \
+  --idle-end-time 17:00 \
+  --idle-timezone America/Monterrey
+```
+
+Restart regenerates `~/Library/Application Support/brewly/agent-config.json`, refreshes the LaunchAgent, and starts it with those values. Omitted options are replaced with the documented defaults rather than retained from the previous installation. Use `brewly agent status` afterward to verify the effective schedule, days, timezone, and runtime state.
+
 Keep the active window limited to the time required by the task. On portable Macs, prefer using it while connected to power and consider the energy impact of preventing idle sleep.
 
 ## Run in the foreground
