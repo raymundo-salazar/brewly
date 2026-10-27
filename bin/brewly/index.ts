@@ -11,6 +11,7 @@ import {
 } from '../../src/configArguments';
 import { checkForUpdate, formatUpdateNotice } from '../../src/updateCheck';
 import { runFeedback } from '../../src/feedback';
+import { cancelConfig, getConfigWorkflowStatus, prepareConfig } from '../../src/configWorkflow';
 import {
   formatFeedbackNotice,
   getFeedbackPrompt,
@@ -114,6 +115,7 @@ function printHelp(): void {
   info('migrate', 'Migrate a legacy installation while preserving its effective configuration.');
   info('logs', 'Show recent application logs or follow them live.');
   info('feedback', 'Show the feedback contact card.');
+  info('config', 'Prepare, inspect, or cancel configuration changes.');
   info('--version, -v', 'Show the installed Brewly version.');
   info('help', 'Show this command reference.');
   section('LaunchAgent actions');
@@ -238,6 +240,12 @@ async function main(args: string[]): Promise<void> {
     return;
   }
 
+  if (command === 'config') {
+    handleConfigCommand(commandArgs, parsed.configurationOverrides);
+    announceFeedback();
+    return;
+  }
+
   if (command === 'logs') {
     run(
       process.execPath,
@@ -336,6 +344,75 @@ async function main(args: string[]): Promise<void> {
   }
 
   throw new Error(`Unknown command: ${command}. Run brewly help for usage.`);
+}
+
+/**
+ * @function handleConfigCommand
+ * @description Handles configuration status, preparation, and cancellation commands.
+ * @param args - Configuration command arguments after `config`.
+ * @param overrides - Parsed configuration values supplied by the caller.
+ * @returns Nothing; the selected workflow response is printed to standard output.
+ * @throws Throws when an unsupported action or scope is supplied.
+ */
+function handleConfigCommand(args: string[], overrides: Record<string, string>): void {
+  const [scopeOrAction, action] = args;
+  if (args.includes('--help') || args.includes('-h') || scopeOrAction === 'help') {
+    header('Brewly — Configuration help');
+    section('Usage');
+    item('brewly config');
+    item('brewly config agent [configuration options]');
+    item('brewly config power [--power-on-offset-minutes N]');
+    item('brewly config apply | cancel | undo | redo | cleanup');
+    section('Description');
+    info('config', 'Prepare changes first, then apply them explicitly.');
+    info('status', 'Show effective and pending agent and power settings.');
+    return;
+  }
+  if (!scopeOrAction || scopeOrAction === 'status') {
+    printConfigStatus();
+    return;
+  }
+  if (scopeOrAction === 'cancel' || scopeOrAction === 'apply')
+    throw new Error(
+      `config ${scopeOrAction} is not available yet; use config agent or config power.`,
+    );
+  if (scopeOrAction !== 'agent' && scopeOrAction !== 'power')
+    throw new Error(`Unknown config scope or action: ${scopeOrAction}. Run brewly config --help.`);
+  if (action === 'cancel') {
+    cancelConfig(scopeOrAction);
+    console.log(`Pending ${scopeOrAction} configuration changes cancelled.`);
+    return;
+  }
+  if (action && action !== 'status')
+    throw new Error(`Unknown config action: ${action}. Run brewly config --help.`);
+  if (Object.keys(overrides).length === 0) {
+    printConfigStatus();
+    return;
+  }
+  prepareConfig(scopeOrAction, overrides);
+  console.log(
+    `Pending ${scopeOrAction} configuration prepared. Run brewly config ${scopeOrAction} apply when ready.`,
+  );
+}
+
+/**
+ * @function printConfigStatus
+ * @description Prints effective and pending workflow state for both configuration scopes.
+ * @returns Nothing; status is written to standard output.
+ * @throws Does not throw for a readable legacy installation.
+ */
+function printConfigStatus(): void {
+  const status = getConfigWorkflowStatus();
+  header('Brewly — Configuration Status');
+  for (const scope of ['agent', 'power'] as const) {
+    section(scope === 'agent' ? 'Agent' : 'Power');
+    info('Effective', status[scope].effective ? 'CONFIGURED' : 'NOT CONFIGURED');
+    info('Pending', status[scope].pending ? `YES (${status[scope].pending.source})` : 'NO');
+    if (status[scope].pending) {
+      item(`Prepared at: ${status[scope].pending.createdAt}`);
+      item(`Target: ${JSON.stringify(status[scope].pending.config)}`);
+    }
+  }
 }
 
 /**

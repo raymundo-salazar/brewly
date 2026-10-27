@@ -26,6 +26,7 @@ export interface PendingConfig {
   scope: ConfigScope;
   createdAt: string;
   source: ConfigChangeSource;
+  historyId?: string;
   config: ConfigSnapshot;
 }
 
