@@ -9,6 +9,7 @@ import {
   getConfigStateDirectory,
   getConfigStatePath,
   readConfigState,
+  readHistoryEntry,
   writeConfigState,
   writeHistoryEntry,
 } from '../../src/configState';
@@ -82,6 +83,15 @@ describe('configState', () => {
     const filePath = writeHistoryEntry(directory, entry);
     expect(filePath).toContain('/agent/1793107608451-000001.json');
     expect(JSON.parse(fs.readFileSync(filePath, 'utf8')).scope).toBe('agent');
+    expect(readHistoryEntry(directory, 'agent', entry.id)).toEqual(entry);
+    expect(readHistoryEntry(directory, 'power', entry.id)).toBeNull();
+    fs.writeFileSync(path.join(directory, 'agent', 'invalid.json'), '{invalid');
+    expect(readHistoryEntry(directory, 'agent', 'invalid')).toBeNull();
+    fs.writeFileSync(
+      path.join(directory, 'agent', 'wrong.json'),
+      JSON.stringify({ id: 'other', scope: 'agent', changes: {} }),
+    );
+    expect(readHistoryEntry(directory, 'agent', 'wrong')).toBeNull();
     expect(createHistoryEntry('agent', 2, snapshot, snapshot, 'manual').changes).toEqual({});
   });
 });

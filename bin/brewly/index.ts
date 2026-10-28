@@ -11,7 +11,12 @@ import {
 } from '../../src/configArguments';
 import { checkForUpdate, formatUpdateNotice } from '../../src/updateCheck';
 import { runFeedback } from '../../src/feedback';
-import { cancelConfig, getConfigWorkflowStatus, prepareConfig } from '../../src/configWorkflow';
+import {
+  cancelConfig,
+  getConfigWorkflowStatus,
+  prepareConfig,
+  prepareHistoryNavigation,
+} from '../../src/configWorkflow';
 import {
   formatFeedbackNotice,
   getFeedbackPrompt,
@@ -381,6 +386,17 @@ function handleConfigCommand(args: string[], overrides: Record<string, string>):
   if (action === 'cancel') {
     cancelConfig(scopeOrAction);
     console.log(`Pending ${scopeOrAction} configuration changes cancelled.`);
+    return;
+  }
+  if (action === 'undo' || action === 'redo') {
+    if (!args.includes('--yes') && !args.includes('-y'))
+      throw new Error(
+        `config ${action} changes pending state. Re-run with --yes or -y to confirm.`,
+      );
+    prepareHistoryNavigation(scopeOrAction, action);
+    console.log(
+      `Pending ${scopeOrAction} ${action} prepared. Run brewly config ${scopeOrAction} apply when ready.`,
+    );
     return;
   }
   if (action && action !== 'status')

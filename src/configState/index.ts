@@ -169,6 +169,37 @@ export function writeHistoryEntry(rootDirectory: string, entry: ConfigHistoryEnt
   return filePath;
 }
 
+/**
+ * @function readHistoryEntry
+ * @description Reads one compact history entry from its scope-specific file.
+ * @param rootDirectory - History root directory.
+ * @param scope - Configuration scope of the entry.
+ * @param id - History entry identifier.
+ * @returns The stored entry, or null when it is missing or invalid.
+ * @throws Does not throw for missing or malformed history files.
+ */
+export function readHistoryEntry(
+  rootDirectory: string,
+  scope: ConfigScope,
+  id: string,
+): ConfigHistoryEntry | null {
+  try {
+    const value = JSON.parse(
+      fs.readFileSync(path.join(rootDirectory, scope, `${id}.json`), 'utf8'),
+    ) as ConfigHistoryEntry;
+    if (
+      value.id !== id ||
+      value.scope !== scope ||
+      !value.changes ||
+      typeof value.changes !== 'object'
+    )
+      return null;
+    return value;
+  } catch {
+    return null;
+  }
+}
+
 function createEmptyScopeState(): ConfigScopeState {
   return { currentId: null, pending: null, undo: [], redo: [], nextSequence: 1 };
 }

@@ -5,6 +5,8 @@ import { loadConfig } from '../config';
 import {
   createPendingConfig,
   getConfigStatePath,
+  getConfigHistoryDirectory,
+  readHistoryEntry,
   readConfigState,
   writeConfigState,
 } from '../configState';
@@ -122,6 +124,50 @@ export function cancelConfig(
   const nextState = scope
     ? { ...state, [scope]: clear(state[scope]) }
     : { ...state, agent: clear(state.agent), power: clear(state.power) };
+  writeConfigState(paths.statePath, nextState);
+  return nextState;
+}
+
+/**
+ * @function prepareHistoryNavigation
+ * @description Prepares an undo or redo target without applying it to the operating system.
+ * @param scope - Configuration scope to navigate.
+ * @param direction - History direction to prepare.
+ * @param options - Optional persistence settings.
+ * @returns The updated workflow state.
+ * @throws Throws when pending changes exist or no history entry is available.
+ */
+export function prepareHistoryNavigation(
+  scope: ConfigScope,
+  direction: 'undo' | 'redo',
+  options: ConfigWorkflowOptions = {},
+): ConfigState {
+  const paths = getWorkflowPaths(options.homeDirectory);
+  const state = readConfigState(paths.statePath);
+  const scopeState = state[scope];
+  if (scopeState.pending)
+    throw new Error(`Cannot ${direction} ${scope} while changes are pending.`);
+  const entries = scopeState[direction];
+  const historyId = entries.at(-1);
+  if (!historyId) throw new Error(`No ${direction} history is available for ${scope}.`);
+  const entry = readHistoryEntry(
+    getConfigHistoryDirectory(options.homeDirectory),
+    scope,
+    historyId,
+  );
+  if (!entry) throw new Error(`History entry ${historyId} could not be read.`);
+  const effective = readEffectiveSnapshot(paths.agentConfigPath);
+  if (!effective)
+    throw new Error(`Cannot ${direction} ${scope} before a configuration is applied.`);
+  const config = { ...effective };
+  for (const [key, change] of Object.entries(entry.changes)) {
+    const value = direction === 'undo' ? change.from : change.to;
+    (config as Record<string, unknown>)[key] = Array.isArray(value)
+      ? Array.from(value as unknown[])
+      : value;
+  }
+  const pending = { ...createPendingConfig(scope, config, direction), historyId };
+  const nextState: ConfigState = { ...state, [scope]: { ...scopeState, pending } };
   writeConfigState(paths.statePath, nextState);
   return nextState;
 }

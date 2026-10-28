@@ -3,12 +3,20 @@ import os from 'node:os';
 import path from 'node:path';
 import { writeAgentConfig } from '../../src/agentConfig';
 import { loadConfig } from '../../src/config';
+import type { ConfigSnapshot } from '../../src/configHistory/types';
 import { getConfigStatePath, readConfigState } from '../../src/configState';
+import {
+  createEmptyConfigState,
+  createHistoryEntry,
+  writeConfigState,
+  writeHistoryEntry,
+} from '../../src/configState';
 import {
   cancelConfig,
   getConfigWorkflowStatus,
   getWorkflowPaths,
   prepareConfig,
+  prepareHistoryNavigation,
   readEffectiveSnapshot,
 } from '../../src/configWorkflow';
 
@@ -54,4 +62,114 @@ describe('config workflow', () => {
     cancelConfig(undefined, { homeDirectory });
     expect(getConfigWorkflowStatus({ homeDirectory }).power.pending).toBeNull();
   });
+
+  it('prepares undo and redo without applying changes', () => {
+    const paths = getWorkflowPaths(homeDirectory);
+    const before = loadConfig({ IDLE_DAYS: 'working_days' });
+    const after = loadConfig({ IDLE_DAYS: 'weekend' });
+    writeAgentConfig(paths.agentConfigPath, before, 5, 'test');
+    const state = createEmptyConfigState();
+    const entry = createHistoryEntry(
+      'agent',
+      1,
+      beforeSnapshot(before),
+      beforeSnapshot(after),
+      'manual',
+      new Date('2026-10-27T13:00:00.000Z'),
+    );
+    writeHistoryEntry(
+      path.join(homeDirectory, 'Library', 'Application Support', 'brewly', 'history'),
+      entry,
+    );
+    state.agent.undo = [entry.id];
+    writeConfigState(getConfigStatePath(homeDirectory), state);
+    const undoState = prepareHistoryNavigation('agent', 'undo', { homeDirectory });
+    expect(undoState.agent.pending?.source).toBe('undo');
+    expect(undoState.agent.pending?.historyId).toBe(entry.id);
+    expect(() => prepareHistoryNavigation('agent', 'redo', { homeDirectory })).toThrow(
+      'while changes are pending',
+    );
+    cancelConfig('agent', { homeDirectory });
+    state.agent.undo = [];
+    writeConfigState(getConfigStatePath(homeDirectory), state);
+    expect(() => prepareHistoryNavigation('agent', 'undo', { homeDirectory })).toThrow(
+      'No undo history',
+    );
+    state.agent.undo = ['missing'];
+    writeConfigState(getConfigStatePath(homeDirectory), state);
+    expect(() => prepareHistoryNavigation('agent', 'undo', { homeDirectory })).toThrow(
+      'could not be read',
+    );
+    state.agent.undo = [];
+    state.agent.redo = [entry.id];
+    writeConfigState(getConfigStatePath(homeDirectory), state);
+    expect(prepareHistoryNavigation('agent', 'redo', { homeDirectory }).agent.pending?.source).toBe(
+      'redo',
+    );
+  });
+
+  it('rejects history navigation when no effective configuration exists', () => {
+    const state = createEmptyConfigState();
+    const entry = createHistoryEntry(
+      'agent',
+      1,
+      beforeSnapshot(loadConfig()),
+      beforeSnapshot(loadConfig({ IDLE_DAYS: 'weekend' })),
+      'manual',
+      new Date('2026-10-27T13:00:00.000Z'),
+    );
+    writeHistoryEntry(
+      path.join(homeDirectory, 'Library', 'Application Support', 'brewly', 'history'),
+      entry,
+    );
+    state.agent.undo = [entry.id];
+    writeConfigState(getConfigStatePath(homeDirectory), state);
+    expect(() => prepareHistoryNavigation('agent', 'undo', { homeDirectory })).toThrow(
+      'before a configuration is applied',
+    );
+  });
+
+  it('navigates power history independently from agent history', () => {
+    const config = loadConfig();
+    writeAgentConfig(getWorkflowPaths(homeDirectory).agentConfigPath, config, 5, 'test');
+    const entry = createHistoryEntry(
+      'power',
+      1,
+      beforeSnapshot(config),
+      { ...beforeSnapshot(config), powerOnOffsetMinutes: 10 },
+      'manual',
+      new Date('2026-10-27T14:00:00.000Z'),
+    );
+    const state = createEmptyConfigState();
+    state.power.undo = [entry.id];
+    writeHistoryEntry(
+      path.join(homeDirectory, 'Library', 'Application Support', 'brewly', 'history'),
+      entry,
+    );
+    writeConfigState(getConfigStatePath(homeDirectory), state);
+    expect(
+      prepareHistoryNavigation('power', 'undo', { homeDirectory }).power.pending?.config
+        .powerOnOffsetMinutes,
+    ).toBe(5);
+  });
 });
+
+/**
+ * @function beforeSnapshot
+ * @description Creates the persisted snapshot shape used by the history navigation test.
+ * @param config - Runtime configuration to normalize.
+ * @returns A configuration snapshot.
+ */
+function beforeSnapshot(config: ReturnType<typeof loadConfig>): ConfigSnapshot {
+  return {
+    intervalMs: config.intervalMs,
+    idleThresholdSeconds: config.idleThresholdSeconds,
+    startTime: config.startTime,
+    endTime: config.endTime,
+    days: config.days,
+    timezone: config.timezone,
+    action: config.action,
+    logFile: config.logFile,
+    powerOnOffsetMinutes: config.powerOnOffsetMinutes,
+  };
+}
