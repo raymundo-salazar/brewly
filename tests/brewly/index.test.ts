@@ -72,4 +72,28 @@ describe('Brewly CLI', () => {
       }),
     ).toThrow(/Unknown command: launch-agent/);
   });
+
+  test('prints configuration workflow help and legacy status', () => {
+    const cli = path.join(__dirname, '..', '..', 'bin', 'brewly', 'index.ts');
+    const environment = {
+      ...process.env,
+      BREWLY_DISABLE_UPDATE_CHECK: '1',
+      HOME: '/tmp/brewly-cli-test-home',
+    };
+    const help = execFileSync(
+      process.execPath,
+      ['-r', 'ts-node/register', cli, 'config', '--help'],
+      {
+        encoding: 'utf8',
+        env: environment,
+      },
+    );
+    expect(help).toMatch(/Configuration help/);
+    const status = execFileSync(process.execPath, ['-r', 'ts-node/register', cli, 'config'], {
+      encoding: 'utf8',
+      env: environment,
+    });
+    expect(status).toMatch(/Configuration Status/);
+    expect(status).toMatch(/NOT CONFIGURED/);
+  });
 });

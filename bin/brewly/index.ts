@@ -14,6 +14,8 @@ import { runFeedback } from '../../src/feedback';
 import {
   cancelConfig,
   getConfigWorkflowStatus,
+  getWorkflowPaths,
+  markConfigApplied,
   prepareConfig,
   prepareHistoryNavigation,
 } from '../../src/configWorkflow';
@@ -26,6 +28,8 @@ import {
   updateFeedbackReminders,
 } from '../../src/feedbackPrompt';
 import type { PackageManifest } from './types';
+import { readAgentConfig, writeAgentConfig } from '../../src/agentConfig';
+import { loadConfig } from '../../src/config';
 
 const packageRoot = path.resolve(__dirname, '..', '..', '..');
 const requireModule = createRequire(__filename);
@@ -388,6 +392,14 @@ function handleConfigCommand(args: string[], overrides: Record<string, string>):
     console.log(`Pending ${scopeOrAction} configuration changes cancelled.`);
     return;
   }
+  if (action === 'apply') {
+    if (!args.includes('--yes') && !args.includes('-y'))
+      throw new Error(
+        'Applying configuration changes modifies the active setup. Re-run with --yes or -y to confirm.',
+      );
+    applyConfig(scopeOrAction);
+    return;
+  }
   if (action === 'undo' || action === 'redo') {
     if (!args.includes('--yes') && !args.includes('-y'))
       throw new Error(
@@ -409,6 +421,69 @@ function handleConfigCommand(args: string[], overrides: Record<string, string>):
   console.log(
     `Pending ${scopeOrAction} configuration prepared. Run brewly config ${scopeOrAction} apply when ready.`,
   );
+}
+
+/**
+ * @function applyConfig
+ * @description Applies one pending configuration scope and commits its history only after success.
+ * @param scope - Configuration scope to apply.
+ * @returns Nothing; the applied result is printed to standard output.
+ * @throws Throws when the child operation fails or no pending change exists.
+ */
+function applyConfig(scope: 'agent' | 'power'): void {
+  const status = getConfigWorkflowStatus();
+  const pending = status[scope].pending;
+  if (!pending) throw new Error(`No pending ${scope} configuration is available.`);
+  const paths = getWorkflowPaths();
+  const environment: NodeJS.ProcessEnv = { ...process.env, IDLE_CONFIG_SOURCE: 'global' };
+  const values = pending.config;
+  environment.IDLE_CHECK_INTERVAL_MS = String(values.intervalMs);
+  environment.IDLE_THRESHOLD_SECONDS = String(values.idleThresholdSeconds);
+  environment.IDLE_START_TIME = values.startTime;
+  environment.IDLE_END_TIME = values.endTime;
+  environment.IDLE_DAYS = values.days.join(',');
+  environment.IDLE_TIMEZONE = values.timezone;
+  environment.IDLE_ACTION = values.action;
+  environment.IDLE_LOG_FILE = values.logFile ?? '';
+  environment.POWER_ON_OFFSET_MINUTES = String(values.powerOnOffsetMinutes);
+  delete environment.IDLE_ENV_FILE;
+  delete environment.IDLE_ENV_FILE_EXPLICIT;
+  const scriptPath =
+    scope === 'agent'
+      ? path.join(packageRoot, 'dist', 'scripts', 'installLaunchAgent', 'index.js')
+      : path.join(packageRoot, 'dist', 'scripts', 'managePower', 'index.js');
+  if (scope === 'power') {
+    const previous = readAgentConfig(paths.agentConfigPath);
+    writeAgentConfig(
+      paths.agentConfigPath,
+      loadConfig(environment),
+      values.powerOnOffsetMinutes,
+      'config apply',
+    );
+    const result = spawnSync(process.execPath, [scriptPath, 'enable'], {
+      stdio: 'inherit',
+      env: environment,
+    });
+    if (result.status !== 0) {
+      if (previous)
+        writeAgentConfig(
+          paths.agentConfigPath,
+          previous.config,
+          previous.powerOnOffsetMinutes,
+          previous.source,
+        );
+      throw new Error('Power configuration was not applied. Pending changes were preserved.');
+    }
+  } else {
+    const result = spawnSync(process.execPath, [scriptPath], {
+      stdio: 'inherit',
+      env: environment,
+    });
+    if (result.status !== 0)
+      throw new Error('Agent configuration was not applied. Pending changes were preserved.');
+  }
+  markConfigApplied(scope);
+  console.log(`Configuration applied successfully for ${scope}.`);
 }
 
 /**

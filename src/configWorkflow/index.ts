@@ -6,9 +6,11 @@ import {
   createPendingConfig,
   getConfigStatePath,
   getConfigHistoryDirectory,
+  createHistoryEntry,
   readHistoryEntry,
   readConfigState,
   writeConfigState,
+  writeHistoryEntry,
 } from '../configState';
 import type { ConfigSnapshot } from '../configHistory/types';
 import type { ConfigScope, ConfigState } from '../configState/types';
@@ -168,6 +170,52 @@ export function prepareHistoryNavigation(
   }
   const pending = { ...createPendingConfig(scope, config, direction), historyId };
   const nextState: ConfigState = { ...state, [scope]: { ...scopeState, pending } };
+  writeConfigState(paths.statePath, nextState);
+  return nextState;
+}
+
+/**
+ * @function markConfigApplied
+ * @description Records a successfully applied pending configuration and advances history pointers.
+ * @param scope - Configuration scope that was applied.
+ * @param options - Optional persistence and timestamp settings.
+ * @returns The updated workflow state.
+ * @throws Throws when no pending configuration or effective snapshot exists.
+ */
+export function markConfigApplied(
+  scope: ConfigScope,
+  options: ConfigWorkflowOptions = {},
+): ConfigState {
+  const paths = getWorkflowPaths(options.homeDirectory);
+  const state = readConfigState(paths.statePath);
+  const pending = state[scope].pending;
+  const before = readEffectiveSnapshot(paths.agentConfigPath);
+  if (!pending) throw new Error(`No pending ${scope} configuration is available.`);
+  if (!before) throw new Error(`Cannot apply ${scope} before an effective configuration exists.`);
+  const entry = createHistoryEntry(
+    scope,
+    state[scope].nextSequence,
+    before,
+    pending.config,
+    pending.source,
+    options.now,
+  );
+  writeHistoryEntry(getConfigHistoryDirectory(options.homeDirectory), entry);
+  const scopeState = state[scope];
+  const nextScope = {
+    ...scopeState,
+    currentId: entry.id,
+    pending: null,
+    nextSequence: scopeState.nextSequence + 1,
+    undo: pending.source === 'undo' ? scopeState.undo.slice(0, -1) : [...scopeState.undo, entry.id],
+    redo:
+      pending.source === 'redo'
+        ? scopeState.redo.slice(0, -1)
+        : pending.source === 'manual'
+          ? []
+          : scopeState.redo,
+  };
+  const nextState: ConfigState = { ...state, [scope]: nextScope };
   writeConfigState(paths.statePath, nextState);
   return nextState;
 }

@@ -15,6 +15,7 @@ import {
   cancelConfig,
   getConfigWorkflowStatus,
   getWorkflowPaths,
+  markConfigApplied,
   prepareConfig,
   prepareHistoryNavigation,
   readEffectiveSnapshot,
@@ -89,6 +90,7 @@ describe('config workflow', () => {
     expect(() => prepareHistoryNavigation('agent', 'redo', { homeDirectory })).toThrow(
       'while changes are pending',
     );
+    markConfigApplied('agent', { homeDirectory });
     cancelConfig('agent', { homeDirectory });
     state.agent.undo = [];
     writeConfigState(getConfigStatePath(homeDirectory), state);
@@ -106,6 +108,7 @@ describe('config workflow', () => {
     expect(prepareHistoryNavigation('agent', 'redo', { homeDirectory }).agent.pending?.source).toBe(
       'redo',
     );
+    markConfigApplied('agent', { homeDirectory });
   });
 
   it('rejects history navigation when no effective configuration exists', () => {
@@ -151,6 +154,38 @@ describe('config workflow', () => {
       prepareHistoryNavigation('power', 'undo', { homeDirectory }).power.pending?.config
         .powerOnOffsetMinutes,
     ).toBe(5);
+  });
+
+  it('records a successful application and advances undo history', () => {
+    const paths = getWorkflowPaths(homeDirectory);
+    const config = loadConfig({ IDLE_DAYS: 'working_days' });
+    writeAgentConfig(paths.agentConfigPath, config, 5, 'test');
+    prepareConfig('agent', { IDLE_DAYS: 'weekend' }, { homeDirectory });
+    const state = markConfigApplied('agent', {
+      homeDirectory,
+      now: new Date('2026-10-27T15:00:00.000Z'),
+    });
+    expect(state.agent.pending).toBeNull();
+    expect(state.agent.undo).toHaveLength(1);
+    expect(
+      fs.existsSync(
+        path.join(
+          homeDirectory,
+          'Library',
+          'Application Support',
+          'brewly',
+          'history',
+          'agent',
+          `${state.agent.currentId}.json`,
+        ),
+      ),
+    ).toBe(true);
+  });
+
+  it('rejects applying a missing pending change or an unconfigured scope', () => {
+    expect(() => markConfigApplied('agent', { homeDirectory })).toThrow('No pending agent');
+    prepareConfig('agent', { IDLE_DAYS: 'weekend' }, { homeDirectory });
+    expect(() => markConfigApplied('agent', { homeDirectory })).toThrow('effective configuration');
   });
 });
 
