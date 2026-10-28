@@ -95,5 +95,11 @@ describe('Brewly CLI', () => {
     });
     expect(status).toMatch(/Configuration Status/);
     expect(status).toMatch(/NOT CONFIGURED/);
+    const cancelled = execFileSync(
+      process.execPath,
+      ['-r', 'ts-node/register', cli, 'config', 'cancel', '--yes'],
+      { encoding: 'utf8', env: environment },
+    );
+    expect(cancelled).toMatch(/All pending configuration changes were cancelled/);
   });
 });

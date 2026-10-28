@@ -381,13 +381,30 @@ function handleConfigCommand(args: string[], overrides: Record<string, string>):
     printConfigStatus();
     return;
   }
-  if (scopeOrAction === 'cancel' || scopeOrAction === 'apply')
-    throw new Error(
-      `config ${scopeOrAction} is not available yet; use config agent or config power.`,
-    );
+  if (scopeOrAction === 'cancel' || scopeOrAction === 'apply') {
+    if (!args.includes('--yes') && !args.includes('-y'))
+      throw new Error(
+        `Applying or cancelling all configuration changes is destructive. Re-run config ${scopeOrAction} with --yes or -y to confirm.`,
+      );
+    if (scopeOrAction === 'cancel') {
+      cancelConfig();
+      console.log('All pending configuration changes were cancelled.');
+      return;
+    }
+    const status = getConfigWorkflowStatus();
+    const scopes = (['agent', 'power'] as const).filter((scope) => status[scope].pending);
+    if (scopes.length === 0) throw new Error('No pending configuration changes are available.');
+    for (const scope of scopes) applyConfig(scope);
+    console.log('All pending configuration changes were applied.');
+    return;
+  }
   if (scopeOrAction !== 'agent' && scopeOrAction !== 'power')
     throw new Error(`Unknown config scope or action: ${scopeOrAction}. Run brewly config --help.`);
   if (action === 'cancel') {
+    if (!args.includes('--yes') && !args.includes('-y'))
+      throw new Error(
+        `Cancelling pending ${scopeOrAction} changes is destructive. Re-run with --yes or -y to confirm.`,
+      );
     cancelConfig(scopeOrAction);
     console.log(`Pending ${scopeOrAction} configuration changes cancelled.`);
     return;
