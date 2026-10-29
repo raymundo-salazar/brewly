@@ -13,6 +13,7 @@ import { checkForUpdate, formatUpdateNotice } from '../../src/updateCheck';
 import { runFeedback } from '../../src/feedback';
 import {
   cancelConfig,
+  cleanupConfigHistory,
   getConfigWorkflowStatus,
   getWorkflowPaths,
   markConfigApplied,
@@ -381,6 +382,25 @@ function handleConfigCommand(args: string[], overrides: Record<string, string>):
     printConfigStatus();
     return;
   }
+  if (scopeOrAction === 'cleanup') {
+    if (!args.includes('--yes') && !args.includes('-y'))
+      throw new Error(
+        'Cleaning configuration history is destructive. Re-run with --yes or -y to confirm.',
+      );
+    const cleanupScope = action === 'agent' || action === 'power' ? action : undefined;
+    const filterArgs = cleanupScope ? args.slice(2) : args.slice(1);
+    const olderThanIndex = filterArgs.indexOf('--older-than');
+    const keepIndex = filterArgs.indexOf('--keep');
+    const olderThanMs =
+      olderThanIndex >= 0 ? parseDuration(filterArgs[olderThanIndex + 1]) : undefined;
+    const keep =
+      keepIndex >= 0 ? parseNonNegativeInteger(filterArgs[keepIndex + 1], '--keep') : undefined;
+    const result = cleanupConfigHistory(cleanupScope, { olderThanMs, keep });
+    console.log(
+      `Configuration history cleanup completed. Removed: ${result.removed.length}. Retained: ${result.retained.length}.`,
+    );
+    return;
+  }
   if (scopeOrAction === 'cancel' || scopeOrAction === 'apply') {
     if (!args.includes('--yes') && !args.includes('-y'))
       throw new Error(
@@ -521,6 +541,33 @@ function printConfigStatus(): void {
       item(`Target: ${JSON.stringify(status[scope].pending.config)}`);
     }
   }
+}
+
+/**
+ * @function parseDuration
+ * @description Parses a positive duration such as `5d`, `12h`, or `30m`.
+ * @param value - Duration text supplied by the CLI.
+ * @returns Duration in milliseconds.
+ * @throws Throws when the duration format is invalid.
+ */
+function parseDuration(value: string | undefined): number {
+  const match = /^(\d+)([smhd])$/.exec(value ?? '');
+  if (!match) throw new Error('Expected --older-than as a duration such as 5d, 12h, or 30m.');
+  const unit = { s: 1000, m: 60000, h: 3600000, d: 86400000 }[match[2] as 's' | 'm' | 'h' | 'd'];
+  return Number(match[1]) * unit;
+}
+
+/**
+ * @function parseNonNegativeInteger
+ * @description Parses a non-negative integer option.
+ * @param value - Numeric text supplied by the CLI.
+ * @param option - Option name used in the error message.
+ * @returns The parsed integer.
+ * @throws Throws when the value is missing or invalid.
+ */
+function parseNonNegativeInteger(value: string | undefined, option: string): number {
+  if (!/^\d+$/.test(value ?? '')) throw new Error(`${option} requires a non-negative integer.`);
+  return Number(value);
 }
 
 /**

@@ -20,3 +20,10 @@ export interface ConfigWorkflowStatus {
   agent: ConfigScopeStatus;
   power: ConfigScopeStatus;
 }
+
+/** Describes the result of removing unreferenced configuration history files. */
+export interface ConfigCleanupResult {
+  scope: ConfigScope | 'all';
+  removed: string[];
+  retained: string[];
+}

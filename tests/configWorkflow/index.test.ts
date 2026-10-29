@@ -13,6 +13,7 @@ import {
 } from '../../src/configState';
 import {
   cancelConfig,
+  cleanupConfigHistory,
   getConfigWorkflowStatus,
   getWorkflowPaths,
   markConfigApplied,
@@ -186,6 +187,29 @@ describe('config workflow', () => {
     expect(() => markConfigApplied('agent', { homeDirectory })).toThrow('No pending agent');
     prepareConfig('agent', { IDLE_DAYS: 'weekend' }, { homeDirectory });
     expect(() => markConfigApplied('agent', { homeDirectory })).toThrow('effective configuration');
+  });
+
+  it('cleans old unreferenced history while protecting navigation entries', () => {
+    const historyDirectory = path.join(
+      homeDirectory,
+      'Library',
+      'Application Support',
+      'brewly',
+      'history',
+      'agent',
+    );
+    fs.mkdirSync(historyDirectory, { recursive: true });
+    for (const id of ['100000-000001', '200000-000002', '300000-000003'])
+      fs.writeFileSync(path.join(historyDirectory, `${id}.json`), '{}');
+    const state = createEmptyConfigState();
+    state.agent.undo = ['100000-000001'];
+    writeConfigState(getConfigStatePath(homeDirectory), state);
+    const result = cleanupConfigHistory('agent', { homeDirectory, keep: 0 });
+    expect(result.removed).toEqual(['agent/300000-000003.json', 'agent/200000-000002.json']);
+    expect(result.retained).toEqual(['agent/100000-000001.json']);
+    expect(cleanupConfigHistory(undefined, { homeDirectory, olderThanMs: 1, keep: 1 }).scope).toBe(
+      'all',
+    );
   });
 });
 

@@ -1,4 +1,6 @@
 import os from 'node:os';
+import fs from 'node:fs';
+import path from 'node:path';
 import { getAgentConfigPath, readAgentConfig } from '../agentConfig';
 import { snapshotConfig } from '../configHistory';
 import { loadConfig } from '../config';
@@ -14,7 +16,7 @@ import {
 } from '../configState';
 import type { ConfigSnapshot } from '../configHistory/types';
 import type { ConfigScope, ConfigState } from '../configState/types';
-import type { ConfigWorkflowOptions, ConfigWorkflowStatus } from './types';
+import type { ConfigCleanupResult, ConfigWorkflowOptions, ConfigWorkflowStatus } from './types';
 
 /** Maps persisted configuration values back to the runtime environment names. */
 const snapshotEnvironment: Readonly<Record<keyof ConfigSnapshot, string>> = {
@@ -220,6 +222,56 @@ export function markConfigApplied(
   return nextState;
 }
 
+/**
+ * @function cleanupConfigHistory
+ * @description Removes unreferenced history files using optional age and retention limits.
+ * @param scope - Scope to clean, or undefined to clean both scopes.
+ * @param options - Cleanup filters and persistence settings.
+ * @returns Removed and retained history file names.
+ * @throws Does not throw for missing history directories; filesystem failures are propagated.
+ */
+export function cleanupConfigHistory(
+  scope?: ConfigScope,
+  options: ConfigWorkflowOptions & { olderThanMs?: number; keep?: number } = {},
+): ConfigCleanupResult {
+  const state = readConfigState(getConfigStatePath(options.homeDirectory));
+  const scopes = scope ? [scope] : (['agent', 'power'] as const);
+  const removed: string[] = [];
+  const retained: string[] = [];
+  const cutoff = options.olderThanMs === undefined ? undefined : Date.now() - options.olderThanMs;
+  for (const currentScope of scopes) {
+    const directory = path.join(getConfigHistoryDirectory(options.homeDirectory), currentScope);
+    if (!fs.existsSync(directory)) continue;
+    const protectedIds = new Set([
+      state[currentScope].currentId,
+      state[currentScope].pending?.historyId ?? null,
+      ...state[currentScope].undo,
+      ...state[currentScope].redo,
+    ]);
+    const files = fs
+      .readdirSync(directory)
+      .filter((file) => file.endsWith('.json'))
+      .sort()
+      .reverse();
+    const eligible = files.filter((file) => {
+      const id = file.slice(0, -5);
+      if (protectedIds.has(id)) return false;
+      if (cutoff === undefined) return true;
+      return fs.statSync(path.join(directory, file)).mtimeMs < cutoff;
+    });
+    const keep = Math.max(0, options.keep ?? 0);
+    const toRemove = eligible.slice(keep);
+    for (const file of toRemove) {
+      fs.unlinkSync(path.join(directory, file));
+      removed.push(`${currentScope}/${file}`);
+    }
+    retained.push(
+      ...files.filter((file) => !toRemove.includes(file)).map((file) => `${currentScope}/${file}`),
+    );
+  }
+  return { scope: scope ?? 'all', removed, retained };
+}
+
 function snapshotToEnvironment(snapshot: ConfigSnapshot): Record<string, string> {
   const environment: Record<string, string> = {};
   for (const key of Object.keys(snapshot) as Array<keyof ConfigSnapshot>) {
@@ -231,4 +283,9 @@ function snapshotToEnvironment(snapshot: ConfigSnapshot): Record<string, string>
   return environment;
 }
 
-export type { ConfigScopeStatus, ConfigWorkflowOptions, ConfigWorkflowStatus } from './types';
+export type {
+  ConfigCleanupResult,
+  ConfigScopeStatus,
+  ConfigWorkflowOptions,
+  ConfigWorkflowStatus,
+} from './types';
