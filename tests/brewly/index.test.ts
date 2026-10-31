@@ -37,7 +37,7 @@ describe('Brewly CLI', () => {
 
     expect(output).toMatch(/Thank you for using Brewly!/);
     expect(output).toMatch(/Thank you for using Brewly/);
-    expect(output).toMatch(/Brewly · v2\.1\.6/);
+    expect(output).toMatch(/Brewly · v2\.2\.0/);
     expect(output).not.toMatch(/A fresh update is ready!/);
   });
 

@@ -4,6 +4,20 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-10-31
+
+### Added
+
+- Added staged configuration management with `brewly config` for agent and power scopes.
+- Added pending configuration status, scoped and general apply/cancel commands, and explicit confirmation for state-changing operations.
+- Added compact per-scope configuration history with `undo`, `redo`, and protected `cleanup` support.
+- Added local scripts and documentation for testing the configuration workflow.
+
+### Changed
+
+- Status commands now report pending configuration changes and their source.
+- Existing 2.x installations remain compatible when the new configuration state and history files are absent.
+
 ## [2.1.6] - 2026-10-22
 
 ### Fixed
