@@ -7,6 +7,7 @@ import { getAgentConfigPath, readAgentConfig } from '../../src/agentConfig';
 import { isWithinSchedule, localDateInTimeZone } from '../../src/schedule';
 import { formatStoredLogLine, formatTimestampForDisplay } from '../../src/time';
 import { readRuntimeState } from '../../src/runtimeState';
+import { getConfigStatePath, readConfigState } from '../../src/configState';
 import { error, header, info, item, section, state, success, warning } from '../../src/cliOutput';
 import type { LaunchAgentCommand, UninstallOptions } from './types';
 
@@ -191,6 +192,7 @@ function status(): void {
   );
   const runtimeState = readRuntimeState(runtimeStatePath);
   const persistedConfig = readAgentConfig(agentConfigPath)?.config;
+  const configState = readConfigState(getConfigStatePath(os.homedir()));
   const config = persistedConfig && (exists || Boolean(runtimeState)) ? persistedConfig : null;
   const hasConfiguration = Boolean(config);
   const logPath = config
@@ -228,6 +230,12 @@ function status(): void {
     hasConfiguration ? 'CONFIGURED' : 'NOT CONFIGURED',
     hasConfiguration ? 'green' : 'yellow',
   );
+  state(
+    'Pending changes',
+    configState.agent.pending ? `YES (${configState.agent.pending.source})` : 'NONE',
+    configState.agent.pending ? 'yellow' : 'green',
+  );
+  if (configState.agent.pending) info('Pending prepared', configState.agent.pending.createdAt);
   state(
     'Runtime schedule',
     hasConfiguration ? (insideSchedule ? 'IN SCHEDULE' : 'OUTSIDE SCHEDULE') : 'NOT CONFIGURED',

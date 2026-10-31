@@ -6,6 +6,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { DEFAULTS } from '../../src/config';
 import { getAgentConfigPath, readAgentConfig } from '../../src/agentConfig';
+import { getConfigStatePath, readConfigState } from '../../src/configState';
 import { error, header, info, item, section, state, success, warning } from '../../src/cliOutput';
 import type { Config } from '../../src/config/types';
 import type {
@@ -425,6 +426,7 @@ function printStatus(): void {
   const systemSchedule = readSystemSchedule();
   const repeatingEvents = extractRepeatingPowerEvents(systemSchedule);
   const launchAgentInstalled = isLaunchAgentInstalled(userHomeDirectory);
+  const configState = readConfigState(getConfigStatePath(userHomeDirectory));
   const powerScheduleState = storedState
     ? 'CONFIGURED'
     : repeatingEvents.length > 0
@@ -437,6 +439,12 @@ function printStatus(): void {
     powerScheduleState,
     powerScheduleState === 'NOT CONFIGURED' ? 'yellow' : 'green',
   );
+  state(
+    'Pending changes',
+    configState.power.pending ? `YES (${configState.power.pending.source})` : 'NONE',
+    configState.power.pending ? 'yellow' : 'green',
+  );
+  if (configState.power.pending) info('Pending prepared', configState.power.pending.createdAt);
   if (config && storedState && schedule) printScheduleDetails(config, schedule);
   else if (config) {
     info('Monitor schedule', `${config.startTime}-${config.endTime}`);
