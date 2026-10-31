@@ -99,6 +99,36 @@ Configuration changes require a process restart. The effective change is recorde
 
 Global installations do not read a local `.env` file implicitly. After changing a source-checkout `.env`, use the local install or restart script to regenerate the snapshot. For a global installation, pass the desired options again to `brewly agent restart`.
 
+### Prepare and apply configuration changes
+
+For an installed setup, the recommended workflow separates preparation from application. Preparation does not stop or reload the agent:
+
+```bash
+brewly config agent --idle-days working_days --idle-end-time 17:30
+brewly config power --power-on-offset-minutes 10
+brewly config
+brewly agent status
+brewly power status
+```
+
+Apply one scope or all pending scopes after reviewing the status:
+
+```bash
+brewly config agent apply --yes
+brewly config power apply --yes
+brewly config apply --yes
+```
+
+Use `cancel` to discard pending changes. `undo` and `redo` prepare historical changes but never apply them automatically:
+
+```bash
+brewly config agent undo --yes
+brewly config agent redo --yes
+brewly config cancel --yes
+```
+
+Pending changes are stored in `config-state.json`; compact scope-specific history files are stored under `history/`. Existing 2.x installations without these files remain compatible.
+
 ### Update an existing agent
 
 An installed agent is updated with `brewly agent restart`; `start`, `stop`, `pause`, and `resume` only change the current service state and do not change its configuration. Pass the complete desired configuration to `restart`:
@@ -151,6 +181,18 @@ CLI responses use consistent human-readable sections, labeled values, semantic c
 After uninstall, when neither the plist nor runtime state exists, status reports `NOT CONFIGURED` instead of presenting the local `.env` schedule as active.
 
 The source checkout exposes equivalent pnpm scripts such as `pnpm run agent:install`, `pnpm run agent:start`, and `pnpm run agent:status`.
+
+### Clean configuration history
+
+History cleanup requires explicit confirmation and never removes entries referenced by the current, pending, undo, or redo state:
+
+```bash
+brewly config cleanup --yes
+brewly config cleanup agent --older-than 30d --yes
+brewly config cleanup power --keep 5 --yes
+```
+
+Supported duration suffixes are `s`, `m`, `h`, and `d`.
 
 The lifecycle commands are intentionally distinct: `stop` stops the current process while keeping the plist installed, and `start` loads it again from the beginning. `pause` disables the service while preserving its installed configuration, and `resume` enables and loads that paused service. `restart` refreshes the plist and starts the service.
 

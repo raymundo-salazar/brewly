@@ -124,7 +124,7 @@ pnpm install
 pnpm run check
 ```
 
-The project is currently released as `2.1.1`. See [CHANGELOG.md](CHANGELOG.md) for release notes.
+The project is currently released as `2.2.0`. See [CHANGELOG.md](CHANGELOG.md) for release notes.
 
 ## Configuration
 
@@ -166,6 +166,17 @@ brewly agent install \
 The supported options are `--env-file`, `--idle-check-interval-ms`, `--idle-threshold-seconds`, `--idle-days`, `--idle-start-time`, `--idle-end-time`, `--idle-start-hour`, `--idle-end-hour`, `--idle-timezone`, `--idle-action`, `--idle-log-file`, and `--power-on-offset-minutes`. Omitting an option uses the corresponding documented default.
 
 After changing a global configuration, pass the desired options again to `brewly agent restart`. Starting, stopping, pausing, or resuming the existing agent does not change its persisted configuration.
+
+For reviewable changes, use the staged configuration workflow. It prepares changes without reloading the agent or modifying power events:
+
+```bash
+brewly config agent --idle-days working_days
+brewly config power --power-on-offset-minutes 10
+brewly config
+brewly config apply --yes
+```
+
+Use `brewly config agent undo --yes`, `brewly config agent redo --yes`, or `brewly config cancel --yes` to manage pending changes. Use `brewly config cleanup --older-than 30d --yes` to remove unreferenced history files.
 
 ### Update an installed agent
 

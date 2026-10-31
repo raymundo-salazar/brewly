@@ -59,6 +59,8 @@ It uses `.env.test`, a 10-second interval, a 10-second threshold, and the real p
 - A real `power enable` operation requires the per-user LaunchAgent plist to exist. Keep `power status`, `power enable --dry-run`, and `power disable` available for inspection, planning, and cleanup. Power mutations that require administrator authorization must emit a human-readable `sudo` instruction and must never invoke `sudo` internally.
 - Status output must distinguish configured power events from the monitor's proposed schedule. Use `NOT CONFIGURED` when there is no managed or external repeating power event, and do not present the derived power-on time as active in that state.
 - LaunchAgent status must use the plist or runtime state to determine whether configuration is active. When both are absent, report `NOT CONFIGURED` instead of presenting `.env` values as an active agent schedule.
+- The staged configuration workflow uses `brewly config` to prepare changes, scope-specific `apply` to apply them, and general `config apply`/`config cancel` for both scopes. `undo`, `redo`, and `cleanup` require explicit `--yes`/`-y` confirmation and must never apply changes implicitly.
+- Configuration history is stored as compact, scope-specific files under `~/Library/Application Support/brewly/history/`; cleanup must protect current, pending, undo, and redo references.
 
 ## Release rules
 

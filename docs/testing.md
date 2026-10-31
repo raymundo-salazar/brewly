@@ -49,6 +49,19 @@ Use `Ctrl+C` to stop it. For detection-only testing, set `IDLE_ACTION=none` in a
 
 ## Test the installed CLI locally
 
+To exercise the configuration workflow without applying macOS changes, use a disposable application-support home:
+
+```bash
+pnpm run build
+HOME=/tmp/brewly-test-home node dist/bin/brewly/index.js config agent --idle-days working_days
+HOME=/tmp/brewly-test-home node dist/bin/brewly/index.js config
+HOME=/tmp/brewly-test-home node dist/bin/brewly/index.js config agent undo --yes
+HOME=/tmp/brewly-test-home node dist/bin/brewly/index.js config cancel --yes
+HOME=/tmp/brewly-test-home node dist/bin/brewly/index.js config cleanup --yes
+```
+
+Do not run `config apply` against a production installation during automated tests. Applying an agent reloads the LaunchAgent; applying power may require administrator authorization.
+
 ### Preview feedback notices
 
 Use the dedicated scripts to inspect both feedback experiences without waiting 30 days or modifying the real reminder state:
