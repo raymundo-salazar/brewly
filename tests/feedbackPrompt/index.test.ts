@@ -107,7 +107,7 @@ describe('feedbackPrompt', () => {
 
     const prompt = getFeedbackPrompt({
       filePath,
-      now: new Date('2027-01-01T00:00:00.000Z'),
+      now: new Date('2027-02-01T00:00:00.000Z'),
     });
     expect(prompt?.afterInteraction).toBe(true);
     expect(formatFeedbackNotice(prompt!)).toContain('brewly feedback reminders disable');
